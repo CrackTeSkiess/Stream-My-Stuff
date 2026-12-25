@@ -283,7 +283,8 @@
     .controls {
       gap: 0;
     }
-    .time {
+    .time,
+    .source {
       display: none;
     }
     .signal {
