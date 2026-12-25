@@ -4,5 +4,6 @@
 *.opus
 *.db
 *.db-*
-/data/
+data/
+/server/stream-my-stuff
 .env

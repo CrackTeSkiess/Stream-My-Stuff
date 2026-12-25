@@ -1,6 +1,6 @@
 # Stream My Stuff : document de conception
 
-Statut : proposition, à valider avant de coder. Les points encore ouverts sont en section 9.
+Statut : étape 1 (serveur) développée, reste à mesurer sur le Pi. Les points encore ouverts sont en section 9.
 
 ## 1. Besoin
 
@@ -41,7 +41,7 @@ Deux choix ont changé depuis le premier échange :
 - **Flutter devient Kotlin.** L'application ne vise qu'Android, et Media3 couvre directement les parties
   les plus délicates d'un lecteur audio.
 - **Python et Docker deviennent Go et systemd.** L'objectif est de garder la RAM du Pi 3 pour ffmpeg et le
-  cache disque. Python reste viable si c'est le langage que tu préfères.
+  cache disque.
 
 ## 4. Choix du débit
 
@@ -76,7 +76,8 @@ améliorer le son.
    fonctionne alors avec les requêtes HTTP `Range`.
 3. Sinon, ffmpeg convertit et le serveur envoie le résultat au fil de l'eau, tout en l'écrivant en cache.
 4. Si l'utilisateur avance au-delà de la partie déjà convertie, l'application redemande le flux avec
-   `start=<secondes>`. Ce flux partiel n'est pas mis en cache.
+   `start=<secondes>`. Ce flux partiel n'est pas mis en cache. L'en-tête `Accept-Ranges` indique le cas :
+   `bytes` pour un fichier complet, `none` pour une conversion en cours.
 5. Pendant l'écoute, l'application fait préparer le morceau suivant.
 
 Garde-fous :
@@ -85,7 +86,9 @@ Garde-fous :
   les préparations.
 - Deux demandes identiques partagent la même conversion.
 - Le cache a une taille maximale (20 Go par défaut) et supprime les fichiers utilisés le moins récemment.
-- La clé de cache contient l'empreinte audio du fichier et le débit.
+- La clé de cache contient le chemin, la taille, la date du fichier et le débit : un fichier modifié est
+  reconverti. L'empreinte audio arrivera avec la détection des doublons, car elle oblige à relire chaque fichier.
+- Une conversion que personne n'écoute est interrompue si un auditeur attend une place.
 
 À titre indicatif, 5 000 morceaux en 128 kb/s occupent environ 20 Go.
 
@@ -124,7 +127,7 @@ ajouter une limitation des tentatives de connexion et des mises à jour de sécu
 
 ## 7. API et données
 
-Une seule API sert le web et Android :
+Une seule API sert le web et Android. Voici la cible ; ce qui existe déjà est décrit dans `server/README.md`.
 
 ```
 POST   /api/v1/auth/login
@@ -143,7 +146,8 @@ GET    /api/v1/admin/status
 ```
 
 Tables principales : `users`, `sessions`, `artists`, `albums`, `tracks`, `playlists`, `playlist_tracks`,
-`favorites`, `plays`, `transcodes`, `uploads`.
+`favorites`, `plays`, `uploads`. Le cache n'a pas de table : la date des fichiers suffit pour savoir lesquels
+supprimer. Un morceau disparu du disque est masqué, pas supprimé, pour survivre à un disque débranché.
 
 La compatibilité OpenSubsonic devient optionnelle. Elle permettrait d'utiliser des applications tierces,
 mais ajoute une deuxième API à maintenir. Si on la fait, elle utilisera des clés d'API révocables : son
@@ -165,7 +169,7 @@ docs/
 |---|---|---|
 | 0. Mesure | Vitesse de conversion sur le Pi | Le nombre de conversions simultanées est fixé |
 | 1. Serveur | Comptes, analyse d'un dossier, recherche, streaming, débit, cache | Un navigateur lit un FLAC en Opus 128 avec avance rapide |
-| 2. Web | Envoi, tags, doublons, utilisateurs, état du disque, lecteur simple | Un album s'ajoute sans passer par SSH |
+| 2. Web | Envoi, tags, pochettes, doublons, utilisateurs, état du disque, lecteur simple | Un album s'ajoute sans passer par SSH |
 | 3. Déploiement | systemd, Tailscale, sauvegarde quotidienne de la base | Le serveur revient seul après une coupure de courant |
 | 4. Android | Navigation, lecteur, file d'attente, playlists, choix du débit | Une heure d'écoute en 4G, écran verrouillé, sans interruption |
 | 5. Hors ligne | Téléchargement au débit choisi | Une playlist se lit en mode avion |
@@ -187,7 +191,6 @@ Lancer aussi deux conversions en parallèle. Si c'est trop lent, réduire `-comp
 
 ## 9. Points à décider
 
-1. **Langage du serveur :** Go (recommandé) ou Python ?
-2. **Accès extérieur :** combien d'utilisateurs, et acceptent-ils d'installer Tailscale ?
-3. **Stockage :** quel disque, et où va la sauvegarde de la musique ?
-4. **Débit montant de la connexion :** il limite l'écoute en FLAC à l'extérieur (environ 1 Mb/s par auditeur).
+1. **Accès extérieur :** combien d'utilisateurs, et acceptent-ils d'installer Tailscale ?
+2. **Stockage :** quel disque, et où va la sauvegarde de la musique ?
+3. **Débit montant de la connexion :** il limite l'écoute en FLAC à l'extérieur (environ 1 Mb/s par auditeur).
