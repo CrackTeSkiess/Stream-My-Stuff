@@ -1,0 +1,8 @@
+# Musique et données locales
+*.flac
+*.mp3
+*.opus
+*.db
+*.db-*
+/data/
+.env
