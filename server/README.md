@@ -1,25 +1,38 @@
 # Serveur
 
-Il faut Go 1.27 ou plus récent pour compiler, et `ffmpeg` sur la machine qui fait tourner le serveur.
+La machine qui fait tourner le serveur a seulement besoin de `ffmpeg`.
 
-## Essayer
+## Récupérer le programme pour le Pi 3
+
+Chaque passage de la [vérification automatique](https://github.com/CrackTeSkiess/Stream-My-Stuff/actions) produit
+`stream-my-stuff-arm64`, à télécharger en bas de sa page (connexion à GitHub nécessaire). Il convient à Raspberry
+Pi OS 64 bits et contient l'interface web. Après l'avoir copié sur le Pi : `chmod +x stream-my-stuff`.
+
+## Compiler
+
+Il faut Go 1.27 et Node 22.12, ou plus récents. L'interface web se compile en premier, car elle est intégrée au
+programme. Sans cette étape, le serveur fonctionne mais n'a pas d'interface.
 
 ```bash
+(cd ../web && npm ci && npm run build)
 go build ./cmd/stream-my-stuff
-./stream-my-stuff adduser -admin MON_NOM
-./stream-my-stuff serve -library /chemin/vers/la/musique
 ```
 
-Le serveur n'écoute que sur `127.0.0.1:8080`. L'option `-addr :8080` l'ouvre au réseau local, mais les mots de
-passe y circulent alors en clair : à réserver aux essais. `serve -h` liste les autres options.
-
-## Compiler pour le Pi 3
-
-Depuis n'importe quel ordinateur, pour Raspberry Pi OS 64 bits :
+Pour le Pi 3, remplacer la dernière commande par :
 
 ```bash
 GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' ./cmd/stream-my-stuff
 ```
+
+## Essayer
+
+```bash
+./stream-my-stuff adduser -admin MON_NOM
+./stream-my-stuff serve -library /chemin/vers/la/musique
+```
+
+Ouvrir ensuite <http://127.0.0.1:8080>. Le serveur n'écoute que sur cette adresse. L'option `-addr :8080` l'ouvre au réseau local, mais les mots de
+passe y circulent alors en clair : à réserver aux essais. `serve -h` liste les autres options.
 
 ## API
 
@@ -32,7 +45,7 @@ un navigateur peut se contenter du cookie reçu. Les listes acceptent `limit` (5
 | `POST /auth/logout` | Ferme la session |
 | `GET /me`, `PUT /me/password` | Compte ; mot de passe avec `{"current", "new"}` |
 | `GET /me/sessions`, `DELETE /me/sessions/{id}` | Appareils connectés |
-| `GET /artists` | Artistes |
+| `GET /artists`, `GET /artists/{id}` | Artistes |
 | `GET /albums?artist=`, `GET /albums/{id}` | Albums, et un album avec ses morceaux |
 | `GET /tracks?artist=`, `GET /tracks/{id}` | Morceaux |
 | `GET /search?q=` | Artistes, albums et morceaux |

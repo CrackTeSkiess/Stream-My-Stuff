@@ -27,6 +27,18 @@ func (a *API) artists(w http.ResponseWriter, r *http.Request, _ identity) error 
 	return writeJSON(w, http.StatusOK, list)
 }
 
+func (a *API) artist(w http.ResponseWriter, r *http.Request, _ identity) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	artist, err := a.Store.Artist(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, artist)
+}
+
 func (a *API) albums(w http.ResponseWriter, r *http.Request, _ identity) error {
 	page, err := pageParams(r)
 	if err != nil {

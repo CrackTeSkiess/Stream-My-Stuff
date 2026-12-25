@@ -1,6 +1,7 @@
 # Stream My Stuff : document de conception
 
-Statut : étape 1 (serveur) développée, reste à mesurer sur le Pi. Les points encore ouverts sont en section 9.
+Statut : étape 1 (serveur) développée, reste à mesurer sur le Pi. Étape 2 (web) en cours : connexion,
+navigation et lecteur sont faits. Les points encore ouverts sont en section 9.
 
 ## 1. Besoin
 

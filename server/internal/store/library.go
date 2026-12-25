@@ -229,6 +229,17 @@ func (s *Store) Artists(ctx context.Context, p Page) ([]Artist, error) {
 	return collect(ctx, s.db, scanArtist, artistColumns+`ORDER BY sort_key, id LIMIT ? OFFSET ?`, p.Limit, p.Offset)
 }
 
+func (s *Store) Artist(ctx context.Context, id int64) (Artist, error) {
+	artists, err := collect(ctx, s.db, scanArtist, artistColumns+`AND id = ?`, id)
+	if err != nil {
+		return Artist{}, err
+	}
+	if len(artists) == 0 {
+		return Artist{}, ErrNotFound
+	}
+	return artists[0], nil
+}
+
 // Albums liste les albums, éventuellement d'un seul artiste (0 pour tous).
 func (s *Store) Albums(ctx context.Context, artistID int64, p Page) ([]Album, error) {
 	return collect(ctx, s.db, scanAlbum, albumColumns+

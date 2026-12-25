@@ -176,6 +176,11 @@ func TestStream(t *testing.T) {
 	var tracks []store.Track
 	json.Unmarshal(data, &tracks)
 	a, b := fmt.Sprintf("/tracks/%d/", tracks[0].ID), fmt.Sprintf("/tracks/%d/", tracks[1].ID)
+	_, data = e.do("GET", fmt.Sprintf("/artists/%d", tracks[0].ArtistID), token, "", 200)
+	if !strings.Contains(string(data), "Artiste inconnu") {
+		t.Errorf("artiste : %s", data)
+	}
+	e.do("GET", "/artists/999", token, "", 404)
 	expect := func(res *http.Response, headers ...string) {
 		t.Helper()
 		for i := 0; i < len(headers); i += 2 {

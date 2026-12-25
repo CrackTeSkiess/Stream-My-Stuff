@@ -7,3 +7,6 @@
 data/
 /server/stream-my-stuff
 .env
+node_modules/
+/server/internal/webui/dist/*
+!/server/internal/webui/dist/LISEZMOI.txt

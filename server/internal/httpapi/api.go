@@ -74,6 +74,7 @@ func (a *API) Handler() http.Handler {
 	user("DELETE /api/v1/me/sessions/{id}", a.deleteSession)
 
 	user("GET /api/v1/artists", a.artists)
+	user("GET /api/v1/artists/{id}", a.artist)
 	user("GET /api/v1/albums", a.albums)
 	user("GET /api/v1/albums/{id}", a.album)
 	user("GET /api/v1/tracks", a.tracks)
