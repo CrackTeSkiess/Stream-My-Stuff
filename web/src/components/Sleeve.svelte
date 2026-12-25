@@ -1,9 +1,18 @@
 <script lang="ts">
-  import type { Album } from '../lib/api'
+  import { coverUrl } from '../lib/api'
   import { hash } from '../lib/format'
 
-  // Remplace la pochette tant que le serveur ne les fournit pas.
-  let { album }: { album: Pick<Album, 'title' | 'artist'> } = $props()
+  interface Props {
+    albumId: number
+    title: string
+    artist: string
+    cover?: string
+    size?: 300 | 1000
+  }
+  let { albumId, title, artist, cover, size = 300 }: Props = $props()
+
+  // Image illisible : on revient à la pochette dessinée.
+  let broken = $state('')
 
   const inks = [
     ['#1d3b53', '#f4d35e'],
@@ -15,11 +24,15 @@
     ['#c9d6df', '#1e2a35'],
     ['#30343f', '#ff9f80'],
   ] as const
-  const [back, front] = $derived(inks[hash(album.artist + album.title) % inks.length]!)
+  const [back, front] = $derived(inks[hash(artist + title) % inks.length]!)
 </script>
 
-<div class="sleeve" aria-hidden="true" style:background={back} style:color={front}>
-  <span>{album.title}</span>
+<div class="sleeve" aria-hidden="true" style:background={cover && cover !== broken ? undefined : back} style:color={front}>
+  {#if cover && cover !== broken}
+    <img src={coverUrl(albumId, cover, size)} alt="" loading="lazy" onerror={() => (broken = cover)} />
+  {:else}
+    <span>{title}</span>
+  {/if}
 </div>
 
 <style>
@@ -27,7 +40,14 @@
     aspect-ratio: 1;
     overflow: hidden;
     border-radius: 3px;
+    background: var(--hover);
     container-type: inline-size;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
   }
   span {
     display: block;

@@ -13,10 +13,17 @@
     <h2>La bibliothèque est vide</h2>
     <p class="muted">
       {#if isAdmin}
-        Copie des fichiers FLAC ou MP3 dans le dossier de musique du serveur, puis redémarre-le.
+        <a href="#/add">Ajoute des fichiers FLAC ou MP3</a> depuis ton navigateur. Si tu les as copiés dans le dossier de musique,
+        <a href="#/server">lance une analyse</a>.
       {:else}
         L'administrateur n'a pas encore ajouté de musique.
       {/if}
     </p>
   {/snippet}
 </Paged>
+
+<style>
+  p a {
+    text-decoration: underline;
+  }
+</style>

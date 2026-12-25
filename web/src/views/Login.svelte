@@ -51,11 +51,7 @@
     font-weight: 600;
   }
   input {
-    padding: 0.6rem 0.8rem;
     font-weight: 400;
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: 6px;
   }
   button {
     justify-self: start;

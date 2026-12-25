@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { qualities, type Quality, type Track } from '../lib/api'
+  import { coverUrl, qualities, type Quality, type Track } from '../lib/api'
   import { clock, kbps } from '../lib/format'
   import { player } from '../lib/playback'
+  import Sleeve from './Sleeve.svelte'
 
   let { track }: { track: Track } = $props()
 
@@ -15,7 +16,8 @@
   const media = navigator.mediaSession
   $effect(() => {
     if (!media) return
-    media.metadata = new MediaMetadata({ title: track.title, artist: track.artist, album: track.album })
+    const artwork = track.cover ? [{ src: coverUrl(track.albumId, track.cover), sizes: '300x300', type: 'image/jpeg' }] : []
+    media.metadata = new MediaMetadata({ title: track.title, artist: track.artist, album: track.album, artwork })
   })
   $effect(() => {
     if (media) media.playbackState = player.playing ? 'playing' : 'paused'
@@ -72,8 +74,11 @@
 
   <div class="row">
     <div class="now">
-      <a class="title" href="#/albums/{track.albumId}">{track.title}</a>
-      <a class="by" href="#/artists/{track.artistId}">{track.artist}</a>
+      <div class="thumb"><Sleeve albumId={track.albumId} title={track.album} artist={track.albumArtist} cover={track.cover} /></div>
+      <div class="names">
+        <a class="title" href="#/albums/{track.albumId}">{track.title}</a>
+        <a class="by" href="#/artists/{track.artistId}">{track.artist}</a>
+      </div>
     </div>
 
     <div class="controls">
@@ -157,6 +162,19 @@
     align-items: center;
     gap: 0.5rem 1.5rem;
     padding: 0.9rem clamp(1rem, 4vw, 2.5rem) 0.8rem;
+  }
+  .now {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: 0;
+  }
+  .thumb {
+    flex: none;
+    width: 2.9rem;
+  }
+  .names {
+    min-width: 0;
   }
   .now a {
     display: block;

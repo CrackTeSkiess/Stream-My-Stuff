@@ -91,6 +91,35 @@ button:disabled {
 .secondary:hover {
   background: var(--hover);
 }
+input:not([type='range'], [type='checkbox'], [type='file']) {
+  min-width: 0;
+  padding: 0.45rem 0.7rem;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+label.field {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+label.field input {
+  font-size: 1rem;
+  font-weight: 400;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.7rem 1rem;
+}
+.danger {
+  color: var(--danger);
+}
+.danger:hover:enabled {
+  text-decoration: underline;
+}
 .muted {
   color: var(--muted);
 }

@@ -42,6 +42,7 @@ export class Player {
     audio.addEventListener('waiting', () => (this.loading = this.playing))
     audio.addEventListener('pause', () => {
       if (this.ownPauses > 0) this.ownPauses--
+      else if (audio.error) return // une panne met aussi en pause : recover s'en occupe
       else if (!audio.ended) this.playing = this.loading = false // casque débranché, par exemple
     })
     audio.addEventListener('ended', () => {
@@ -73,6 +74,11 @@ export class Player {
     this.queue = [...this.queue, track]
     if (this.index < 0) this.jump(0)
     else if (this.index === this.queue.length - 2) this.prepareNext()
+  }
+
+  /** Reprend les nouveaux tags et la nouvelle pochette de morceaux modifiés. */
+  refresh(tracks: Track[]) {
+    this.queue = this.queue.map((old) => tracks.find((t) => t.id === old.id) ?? old)
   }
 
   jump(index: number) {
@@ -156,7 +162,7 @@ export class Player {
     this.delivery = delivery
     this.offset = delivery.ranged ? 0 : start
     this.ownPauses = 0 // changer de source annule les événements en attente
-    this.audio.src = streamUrl(track.id, quality, this.offset)
+    this.audio.src = streamUrl(track.id, quality, this.offset, delivery.version)
     if (this.playing) this.start()
   }
 

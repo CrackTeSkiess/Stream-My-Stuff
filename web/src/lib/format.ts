@@ -16,6 +16,18 @@ export const count = (n: number, one: string, many: string) => `${n} ${n < 2 ? o
 
 export const kbps = (bitrate: number) => Math.round(bitrate / 1000)
 
+export function bytes(n: number): string {
+  const units = ['o', 'ko', 'Mo', 'Go', 'To']
+  let i = 0
+  while (n >= 1000 && i < units.length - 1) {
+    n /= 1000
+    i++
+  }
+  return `${n.toLocaleString('fr', { maximumFractionDigits: n < 10 && i > 1 ? 1 : 0 })} ${units[i]}`
+}
+
+export const moment = (iso: string) => new Date(iso).toLocaleString('fr', { dateStyle: 'medium', timeStyle: 'short' })
+
 /** Nombre stable tiré d'un texte, pour choisir une couleur de pochette. */
 export function hash(text: string): number {
   let h = 0

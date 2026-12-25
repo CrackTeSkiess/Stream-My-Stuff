@@ -2,6 +2,7 @@
   import { api, ApiError, whenSignedOut, type User } from './lib/api'
   import { player } from './lib/playback'
   import { route, showSearch } from './lib/router.svelte'
+  import { uploads } from './lib/uploads.svelte'
   import Deck from './components/Deck.svelte'
   import Login from './views/Login.svelte'
   import Albums from './views/Albums.svelte'
@@ -10,6 +11,9 @@
   import ArtistPage from './views/Artist.svelte'
   import Tracks from './views/Tracks.svelte'
   import Search from './views/Search.svelte'
+  import Add from './views/Add.svelte'
+  import Server from './views/Server.svelte'
+  import Account from './views/Account.svelte'
 
   let user = $state<User | null>(null)
   let ready = $state(false)
@@ -17,6 +21,7 @@
 
   function signedOut() {
     player.stop()
+    uploads.clear()
     user = null
   }
   whenSignedOut(signedOut)
@@ -42,11 +47,17 @@
     }
   }
 
-  const sections = [
-    { href: '#/albums', view: 'albums', label: 'Albums' },
-    { href: '#/artists', view: 'artists', label: 'Artistes' },
-    { href: '#/tracks', view: 'tracks', label: 'Morceaux' },
-  ]
+  const sections = $derived([
+    { view: 'albums', label: 'Albums' },
+    { view: 'artists', label: 'Artistes' },
+    { view: 'tracks', label: 'Morceaux' },
+    ...(user?.isAdmin
+      ? [
+          { view: 'add', label: 'Ajouter' },
+          { view: 'server', label: 'Serveur' },
+        ]
+      : []),
+  ])
 </script>
 
 {#if problem}
@@ -58,9 +69,9 @@
   <Login onlogin={(u) => (user = u)} />
 {:else if user}
   <header>
-    <nav aria-label="Bibliothèque">
+    <nav aria-label="Sections">
       {#each sections as s (s.view)}
-        <a href={s.href} aria-current={route.view === s.view ? 'page' : undefined}>{s.label}</a>
+        <a href="#/{s.view}" aria-current={route.view === s.view ? 'page' : undefined}>{s.label}</a>
       {/each}
     </nav>
     <input
@@ -70,7 +81,7 @@
       value={route.view === 'search' ? route.q : ''}
       oninput={(e) => showSearch(e.currentTarget.value)}
     />
-    <button class="account" onclick={signOut}>Déconnecter <span>{user.name}</span></button>
+    <a class="account" href="#/account" aria-label="Mon compte, {user.name}" aria-current={route.view === 'account' ? 'page' : undefined}>{user.name}</a>
   </header>
   <main class={{ 'with-deck': player.track }}>
     {#if route.view === 'search'}
@@ -78,13 +89,19 @@
     {:else}
       {#key `${route.view}/${route.id}`}
         {#if route.view === 'albums' && route.id}
-          <AlbumPage id={route.id} />
+          <AlbumPage id={route.id} isAdmin={user.isAdmin} />
         {:else if route.view === 'artists' && route.id}
           <ArtistPage id={route.id} />
         {:else if route.view === 'artists'}
           <Artists />
         {:else if route.view === 'tracks'}
           <Tracks />
+        {:else if route.view === 'account'}
+          <Account {user} onsignout={signOut} />
+        {:else if route.view === 'add' && user.isAdmin}
+          <Add />
+        {:else if route.view === 'server' && user.isAdmin}
+          <Server me={user} />
         {:else}
           <Albums isAdmin={user.isAdmin} />
         {/if}
@@ -128,18 +145,18 @@
   input {
     flex: 1 1 12rem;
     max-width: 26rem;
-    padding: 0.45rem 0.8rem;
-    background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: 6px;
   }
   .account {
+    max-width: 10rem;
     margin-left: auto;
     padding: 0.35rem 0;
+    overflow: hidden;
     color: var(--muted);
-    font-size: 0.9rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .account:hover {
+  .account:hover,
+  .account[aria-current] {
     color: var(--ink);
   }
   main {
@@ -155,18 +172,14 @@
     gap: 1rem;
   }
   @media (max-width: 40rem) {
-    header {
-      column-gap: 1rem;
-    }
     nav {
-      gap: 1rem;
-    }
-    .account span {
-      display: none;
+      flex-basis: 100%;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.95rem;
     }
     input {
-      order: 1;
-      flex-basis: 100%;
+      flex-basis: 8rem;
       max-width: none;
     }
   }

@@ -1,29 +1,65 @@
 <script lang="ts">
-  import { api } from '../lib/api'
+  import { untrack } from 'svelte'
+  import { api, ApiError, type Album, type Track } from '../lib/api'
   import { count, length } from '../lib/format'
   import { player } from '../lib/playback'
+  import AlbumEditor from '../components/AlbumEditor.svelte'
   import Sleeve from '../components/Sleeve.svelte'
   import TrackList from '../components/TrackList.svelte'
 
-  let { id }: { id: number } = $props()
+  let { id, isAdmin }: { id: number; isAdmin: boolean } = $props()
+  let data = $state.raw<{ album: Album; tracks: Track[] } | null>(null)
+  let error = $state('')
+  let editing = $state(false)
+
+  async function load() {
+    try {
+      data = await api.album(id)
+      error = ''
+    } catch (err) {
+      // Tous ses morceaux ont été supprimés ou déplacés.
+      if (data && err instanceof ApiError && err.status === 404) location.replace('#/albums')
+      else error = (err as Error).message
+    }
+  }
+  untrack(load)
+
+  /** albumId vaut 0 si rien n'a changé. */
+  async function edited(albumId: number) {
+    if (albumId) api.album(albumId).then((now) => player.refresh(now.tracks), () => {})
+    if (albumId && albumId !== id) {
+      location.replace(`#/albums/${albumId}`)
+      return
+    }
+    if (albumId) await load()
+    editing = false
+  }
 </script>
 
-{#await api.album(id) then { album, tracks }}
+{#if error}
+  <p class="error" role="alert">{error}</p>
+{:else if data}
   <div class="page">
-    <div class="cover"><Sleeve {album} /></div>
+    <div class="cover"><Sleeve albumId={data.album.id} title={data.album.title} artist={data.album.artist} cover={data.album.cover} size={1000} /></div>
     <div>
-      <h1>{album.title}</h1>
-      <p class="by"><a href="#/artists/{album.artistId}">{album.artist}</a></p>
-      <p class="muted">
-        {album.year ? `${album.year}, ` : ''}{count(album.tracks, 'morceau', 'morceaux')}, {length(album.durationMs)}
-      </p>
-      <button class="primary" onclick={() => player.playAll(tracks)}>Écouter l'album</button>
-      <TrackList {tracks} numbered />
+      {#if editing}
+        <h1 class="sr-only">Modifier {data.album.title}</h1>
+        <AlbumEditor album={data.album} tracks={data.tracks} ondone={edited} />
+      {:else}
+        <h1>{data.album.title}</h1>
+        <p class="by"><a href="#/artists/{data.album.artistId}">{data.album.artist}</a></p>
+        <p class="muted">
+          {data.album.year ? `${data.album.year}, ` : ''}{count(data.album.tracks, 'morceau', 'morceaux')}, {length(data.album.durationMs)}
+        </p>
+        <div class="actions buttons">
+          <button class="primary" onclick={() => player.playAll(data!.tracks)}>Écouter l'album</button>
+          {#if isAdmin}<button class="secondary" onclick={() => (editing = true)}>Modifier</button>{/if}
+        </div>
+        <TrackList tracks={data.tracks} numbered />
+      {/if}
     </div>
   </div>
-{:catch err}
-  <p class="error" role="alert">{err.message}</p>
-{/await}
+{/if}
 
 <style>
   .page {
@@ -36,7 +72,7 @@
     margin-top: 0.3rem;
     font-size: 1.15rem;
   }
-  button {
+  .buttons {
     margin: 1.2rem 0 1.5rem;
   }
   @media (max-width: 48rem) {

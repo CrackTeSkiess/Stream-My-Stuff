@@ -6,7 +6,8 @@
   /** numbered : ordre d'un album, avec les numéros et sans rappeler l'album. */
   let { tracks, numbered = false }: { tracks: Track[]; numbered?: boolean } = $props()
 
-  const discs = $derived(new Set(tracks.map((t) => t.discNo ?? 0)).size > 1)
+  const disc = (t?: Track) => t && (t.discNo ?? 1) // sans numéro : le premier
+  const discs = $derived(new Set(tracks.map(disc)).size > 1)
   let added = $state('')
 
   function enqueue(track: Track) {
@@ -17,8 +18,8 @@
 
 <ol>
   {#each tracks as track, i (track.id)}
-    {#if numbered && discs && track.discNo !== tracks[i - 1]?.discNo}
-      <li class="disc muted">Disque {track.discNo ?? '?'}</li>
+    {#if numbered && discs && disc(track) !== disc(tracks[i - 1])}
+      <li class="disc muted">Disque {disc(track)}</li>
     {/if}
     <li class={['track', { current: player.track?.id === track.id }]}>
       {#if numbered}<span class="no muted">{track.trackNo ?? ''}</span>{/if}
