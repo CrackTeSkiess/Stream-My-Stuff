@@ -66,4 +66,18 @@ CREATE VIRTUAL TABLE tracks_fts USING fts5(
 	title, artist, album, album_artist,
 	tokenize = "unicode61 remove_diacritics 2"
 );
+`, `
+ALTER TABLE tracks ADD COLUMN cover TEXT NOT NULL DEFAULT '';
+ALTER TABLE tracks ADD COLUMN audio_hash TEXT NOT NULL DEFAULT '';
+-- Fait relire tous les fichiers à la prochaine analyse, pour trouver leur pochette.
+UPDATE tracks SET mtime_ns = 0;
+
+CREATE TABLE uploads (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	name       TEXT NOT NULL,
+	track      TEXT NOT NULL, -- morceau analysé, en JSON
+	file       TEXT NOT NULL,
+	audio_hash TEXT NOT NULL UNIQUE,
+	created_at INTEGER NOT NULL
+);
 `}

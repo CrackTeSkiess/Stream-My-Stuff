@@ -21,9 +21,8 @@ func open(t *testing.T) *Store {
 
 func save(t *testing.T, s *Store, path, title, artist, album, albumArtist string) {
 	t.Helper()
-	err := s.SaveTrack(context.Background(), ScannedTrack{
-		Track:       Track{Path: path, Title: title, Artist: artist, Album: album, Codec: "flac", DurationMs: 1000},
-		AlbumArtist: albumArtist,
+	_, err := s.SaveTrack(context.Background(), Track{
+		Path: path, Title: title, Artist: artist, Album: album, AlbumArtist: albumArtist, Codec: "flac", DurationMs: 1000,
 	})
 	if err != nil {
 		t.Fatal(err)

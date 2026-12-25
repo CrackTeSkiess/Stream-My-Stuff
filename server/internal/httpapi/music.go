@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -105,6 +106,48 @@ func (a *API) search(w http.ResponseWriter, r *http.Request, _ identity) error {
 		return err
 	}
 	return writeJSON(w, http.StatusOK, res)
+}
+
+// cover envoie la pochette réduite d'un album. Avec v=<version> à jour, le
+// navigateur peut la garder indéfiniment.
+func (a *API) cover(w http.ResponseWriter, r *http.Request, _ identity) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	size, err := intParam(r, "size", media.CoverSizes[0])
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(media.CoverSizes, size) {
+		return badRequest(fmt.Sprintf("Taille inconnue, valeurs possibles : %v.", media.CoverSizes))
+	}
+	t, err := a.Store.CoverTrack(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	source := t.Path
+	if t.CoverSource != store.CoverEmbedded {
+		source = store.FolderCoverPath(t.CoverSource)
+	}
+	f, err := a.Covers.Open(r.Context(), t.Cover, filepath.Join(a.LibraryRoot, source), size)
+	if errors.Is(err, media.ErrBadImage) || errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("pochette illisible", "fichier", source, "erreur", err)
+		return store.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := w.Header()
+	h.Set("Content-Type", "image/jpeg")
+	h.Set("ETag", fmt.Sprintf(`"%s-%d"`, t.Cover, size))
+	h.Set("Cache-Control", "private, no-cache")
+	if r.URL.Query().Get("v") == t.Cover {
+		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
+	http.ServeContent(w, r, "", time.Time{}, f)
+	return nil
 }
 
 // delivery est la façon dont un morceau sera envoyé pour une qualité donnée.

@@ -21,6 +21,7 @@ type Info struct {
 	SampleRate int
 	Channels   int
 	Duration   time.Duration
+	HasCover   bool              // pochette intégrée
 	Tags       map[string]string // clés en minuscules
 }
 
@@ -42,7 +43,7 @@ func Probe(ctx context.Context, path string) (Info, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	args := append([]string{"-v", "error", "-show_format", "-show_streams", "-select_streams", "a:0", "-of", "json"}, inputArgs(path)...)
+	args := append([]string{"-v", "error", "-show_format", "-show_streams", "-of", "json"}, inputArgs(path)...)
 	cmd := exec.CommandContext(ctx, "ffprobe", args...)
 	stderr := &head{}
 	cmd.Stderr = stderr
@@ -52,6 +53,7 @@ func Probe(ctx context.Context, path string) (Info, error) {
 	}
 	var data struct {
 		Streams []struct {
+			CodecType  string            `json:"codec_type"`
 			CodecName  string            `json:"codec_name"`
 			SampleRate string            `json:"sample_rate"`
 			Channels   int               `json:"channels"`
@@ -68,14 +70,22 @@ func Probe(ctx context.Context, path string) (Info, error) {
 		return Info{}, fmt.Errorf("réponse de ffprobe illisible : %w", err)
 	}
 	seconds, _ := strconv.ParseFloat(data.Format.Duration, 64)
-	if len(data.Streams) == 0 || !(seconds > 0) {
+	audio, picture := -1, false
+	for i, st := range data.Streams {
+		if st.CodecType == "audio" && audio < 0 {
+			audio = i
+		}
+		picture = picture || st.CodecType == "video"
+	}
+	if audio < 0 || !(seconds > 0) {
 		return Info{}, errors.New("aucun son lisible dans ce fichier")
 	}
-	st := data.Streams[0]
+	st := data.Streams[audio]
 	info := Info{
 		Codec:    st.CodecName,
 		Channels: st.Channels,
 		Duration: time.Duration(seconds * float64(time.Second)),
+		HasCover: picture,
 		Tags:     map[string]string{},
 	}
 	info.SampleRate, _ = strconv.Atoi(st.SampleRate)
@@ -91,6 +101,24 @@ func Probe(ctx context.Context, path string) (Info, error) {
 		}
 	}
 	return info, nil
+}
+
+// Fingerprint donne l'empreinte du son compressé, sans tenir compte des tags.
+// Deux fichiers de même empreinte contiennent exactement le même son.
+func Fingerprint(ctx context.Context, path string) (string, error) {
+	args := append([]string{"-v", "error", "-nostdin"}, inputArgs(path)...)
+	cmd := exec.CommandContext(ctx, "ffmpeg", append(args, "-map", "0:a:0", "-c", "copy", "-f", "md5", "pipe:1")...)
+	stderr := &head{}
+	cmd.Stderr = stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("ffmpeg : %w : %s", err, stderr)
+	}
+	sum, ok := strings.CutPrefix(strings.TrimSpace(string(out)), "MD5=")
+	if !ok || sum == "" {
+		return "", errors.New("empreinte audio illisible")
+	}
+	return sum, nil
 }
 
 // head garde le début de la sortie d'erreur d'un programme, sans jamais grossir.

@@ -5,16 +5,21 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/auth"
 	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/library"
 	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/media"
 	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/store"
+	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/tags"
 )
 
 const (
@@ -29,7 +34,9 @@ const (
 type API struct {
 	Store       *store.Store
 	Scanner     *library.Scanner
+	Manager     *library.Manager
 	Transcoder  *media.Transcoder
+	Covers      *media.Covers
 	LibraryRoot string
 	// Background sert aux analyses, qui continuent après la requête.
 	Background context.Context
@@ -77,6 +84,7 @@ func (a *API) Handler() http.Handler {
 	user("GET /api/v1/artists/{id}", a.artist)
 	user("GET /api/v1/albums", a.albums)
 	user("GET /api/v1/albums/{id}", a.album)
+	user("GET /api/v1/albums/{id}/cover", a.cover)
 	user("GET /api/v1/tracks", a.tracks)
 	user("GET /api/v1/tracks/{id}", a.track)
 	user("GET /api/v1/search", a.search)
@@ -89,6 +97,17 @@ func (a *API) Handler() http.Handler {
 	admin("DELETE /api/v1/admin/users/{id}", a.deleteUser)
 	admin("GET /api/v1/admin/scan", a.scanStatus)
 	admin("POST /api/v1/admin/scan", a.startScan)
+	admin("GET /api/v1/admin/status", a.status)
+	admin("PATCH /api/v1/admin/tracks/{id}", a.editTrack)
+	admin("PUT /api/v1/admin/tracks/{id}/cover", a.setCover)
+	admin("DELETE /api/v1/admin/tracks/{id}", a.trashTrack)
+	admin("GET /api/v1/admin/uploads", a.uploads)
+	admin("POST /api/v1/admin/uploads", a.upload)
+	admin("POST /api/v1/admin/uploads/{id}/import", a.importUpload)
+	admin("DELETE /api/v1/admin/uploads/{id}", a.discardUpload)
+	admin("GET /api/v1/admin/trash", a.trash)
+	admin("DELETE /api/v1/admin/trash", a.emptyTrash)
+	admin("POST /api/v1/admin/trash/{id}/restore", a.restore)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeError(w, r, store.ErrNotFound) })
 
@@ -144,6 +163,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		return // le client est parti
 	}
 	var e apiError
+	var invalid library.InvalidTags
 	switch {
 	case errors.As(err, &e):
 	case errors.Is(err, store.ErrNotFound):
@@ -158,11 +178,36 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		e = apiError{http.StatusConflict, "scan_running", "Une analyse est déjà en cours."}
 	case errors.Is(err, media.ErrBusy):
 		e = apiError{http.StatusTooManyRequests, "busy", "Trop de conversions en attente."}
+	case errors.As(err, &invalid):
+		e = apiError{http.StatusBadRequest, "invalid_tags", err.Error()}
+	case errors.Is(err, library.ErrUnsupported):
+		e = apiError{http.StatusUnsupportedMediaType, "unsupported", sentence(err)}
+	case errors.Is(err, library.ErrTooLarge):
+		e = apiError{http.StatusRequestEntityTooLarge, "too_large", sentence(err)}
+	case errors.Is(err, library.ErrWaiting):
+		e = apiError{http.StatusConflict, "waiting", sentence(err)}
+	case errors.Is(err, library.ErrDiskFull), errors.Is(err, syscall.ENOSPC):
+		e = apiError{http.StatusInsufficientStorage, "disk_full", sentence(library.ErrDiskFull)}
+	case errors.Is(err, library.ErrUnplugged):
+		e = apiError{http.StatusServiceUnavailable, "unplugged", sentence(err)}
+	case errors.Is(err, library.ErrUnreadable), errors.Is(err, library.ErrMismatch), errors.Is(err, tags.ErrDamaged):
+		e = apiError{http.StatusUnprocessableEntity, "unreadable", sentence(err)}
+	case errors.Is(err, media.ErrBadImage):
+		e = apiError{http.StatusUnprocessableEntity, "bad_image", sentence(media.ErrBadImage)}
+	case errors.Is(err, fs.ErrPermission), errors.Is(err, syscall.EROFS):
+		slog.Error("accès refusé", "chemin", r.URL.Path, "erreur", err)
+		e = apiError{http.StatusInternalServerError, "read_only", "Le serveur n'a pas le droit de modifier le dossier de musique."}
 	default:
 		slog.Error("requête en échec", "méthode", r.Method, "chemin", r.URL.Path, "erreur", err)
 		e = apiError{http.StatusInternalServerError, "internal", "Erreur interne du serveur."}
 	}
 	writeJSON(w, e.status, map[string]any{"error": map[string]string{"code": e.code, "message": e.message}})
+}
+
+// sentence met une erreur en forme pour l'affichage.
+func sentence(err error) string {
+	first, size := utf8.DecodeRuneInString(err.Error())
+	return string(unicode.ToUpper(first)) + err.Error()[size:] + "."
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) error {

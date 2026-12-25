@@ -34,6 +34,9 @@ GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' ./cmd/
 Ouvrir ensuite <http://127.0.0.1:8080>. Le serveur n'écoute que sur cette adresse. L'option `-addr :8080` l'ouvre au réseau local, mais les mots de
 passe y circulent alors en clair : à réserver aux essais. `serve -h` liste les autres options.
 
+Pour ajouter de la musique ou corriger des tags, le serveur doit pouvoir écrire dans le dossier de musique. Il y
+crée un dossier `.stream-my-stuff` pour les envois en attente et la corbeille.
+
 ## API
 
 Les adresses commencent par `/api/v1`. Après `POST /auth/login`, envoyer `Authorization: Bearer <token>` ;
@@ -47,6 +50,7 @@ un navigateur peut se contenter du cookie reçu. Les listes acceptent `limit` (5
 | `GET /me/sessions`, `DELETE /me/sessions/{id}` | Appareils connectés |
 | `GET /artists`, `GET /artists/{id}` | Artistes |
 | `GET /albums?artist=`, `GET /albums/{id}` | Albums, et un album avec ses morceaux |
+| `GET /albums/{id}/cover?size=&v=` | Pochette JPEG, `size` vaut `300` ou `1000`. Avec `v` égal au champ `cover`, elle peut rester en cache |
 | `GET /tracks?artist=`, `GET /tracks/{id}` | Morceaux |
 | `GET /search?q=` | Artistes, albums et morceaux |
 | `GET /tracks/{id}/stream?quality=&start=` | Écoute |
@@ -54,6 +58,22 @@ un navigateur peut se contenter du cookie reçu. Les listes acceptent `limit` (5
 | `GET`, `POST /admin/users` | Comptes ; création avec `{"name", "password", "isAdmin"}` |
 | `PUT /admin/users/{id}/password`, `DELETE /admin/users/{id}` | Gestion d'un compte |
 | `GET`, `POST /admin/scan` | État de l'analyse, ou lancement |
+| `GET /admin/status` | Disque, bibliothèque, cache, analyse |
+| `PATCH /admin/tracks/{id}` | Corrige des tags, voir plus bas |
+| `PUT /admin/tracks/{id}/cover` | Remplace la pochette ; le corps est l'image |
+| `DELETE /admin/tracks/{id}` | Met un morceau à la corbeille |
+| `GET /admin/uploads`, `POST /admin/uploads?name=` | Fichiers en attente, ou envoi ; le corps est le fichier |
+| `POST /admin/uploads/{id}/import` | Ajoute le fichier, avec `{"tags", "replace"}` facultatifs |
+| `DELETE /admin/uploads/{id}` | Abandonne le fichier |
+| `GET`, `DELETE /admin/trash` | Contenu de la corbeille, ou suppression définitive |
+| `POST /admin/trash/{id}/restore` | Remet un morceau à sa place |
+
+### Tags
+
+`title`, `artist`, `album`, `albumArtist`, `genre`, `trackNo`, `discNo` et `year`. Un champ absent ne change pas ;
+un texte vide ou un zéro efface le tag. Seuls le genre, les numéros et l'année peuvent être effacés.
+
+`replace` est l'identifiant d'un morceau que le fichier envoyé remplace.
 
 ### Écoute
 

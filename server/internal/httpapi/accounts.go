@@ -173,16 +173,3 @@ func (a *API) deleteUser(w http.ResponseWriter, r *http.Request, _ identity) err
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
-
-func (a *API) scanStatus(w http.ResponseWriter, r *http.Request, _ identity) error {
-	return writeJSON(w, http.StatusOK, a.Scanner.Status())
-}
-
-func (a *API) startScan(w http.ResponseWriter, r *http.Request, _ identity) error {
-	scan, err := a.Scanner.Begin()
-	if err != nil {
-		return err
-	}
-	go scan(a.Background)
-	return writeJSON(w, http.StatusAccepted, a.Scanner.Status())
-}

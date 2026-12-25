@@ -107,6 +107,15 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer transcoder.Close()
 
+	covers, err := media.NewCovers(filepath.Join(*data, "covers"))
+	if err != nil {
+		return err
+	}
+	manager, err := library.NewManager(ctx, libraryRoot, st)
+	if err != nil {
+		return err
+	}
+
 	scanner := library.NewScanner(libraryRoot, st)
 	scan, err := scanner.Begin()
 	if err != nil {
@@ -114,7 +123,10 @@ func serve(ctx context.Context, args []string) error {
 	}
 	go scan(ctx)
 
-	api := &httpapi.API{Store: st, Scanner: scanner, Transcoder: transcoder, LibraryRoot: libraryRoot, Background: ctx}
+	api := &httpapi.API{
+		Store: st, Scanner: scanner, Manager: manager, Transcoder: transcoder, Covers: covers,
+		LibraryRoot: libraryRoot, Background: ctx,
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api.Handler())
 	mux.Handle("/", webui.Handler())

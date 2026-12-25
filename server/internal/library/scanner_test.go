@@ -42,7 +42,8 @@ func TestScan(t *testing.T) {
 		t.Fatalf("première analyse : %+v, %v", got, err)
 	}
 	tracks, _ := st.Tracks(t.Context(), 0, store.Page{Limit: 10})
-	if len(tracks) != 2 || tracks[0].Title != "Deux" || tracks[0].Artist != "Artiste inconnu" || tracks[1].TrackNo != 3 {
+	if len(tracks) != 2 || tracks[0].Title != "Deux" || tracks[0].Artist != "Artiste inconnu" || tracks[1].TrackNo != 3 ||
+		tracks[1].AlbumArtist != "Artistes divers" || tracks[1].Year != 1998 {
 		t.Fatalf("morceaux : %+v", tracks)
 	}
 	if al, _, err := st.Album(t.Context(), tracks[1].AlbumID); err != nil || al.Artist != "Artistes divers" || al.Year != 1998 {

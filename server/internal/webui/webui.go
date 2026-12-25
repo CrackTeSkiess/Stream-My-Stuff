@@ -33,7 +33,7 @@ func handler(files fs.FS) http.Handler {
 		}
 		h := w.Header()
 		// Tout vient du serveur : rien d'extérieur ne peut être chargé ou exécuté.
-		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		if strings.HasPrefix(r.URL.Path, "/assets/") {

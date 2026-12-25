@@ -50,7 +50,18 @@ func newEnv(t *testing.T) *env {
 			t.Fatal(err)
 		}
 	}
-	api := &API{Store: st, Scanner: library.NewScanner(root, st), Transcoder: tr, LibraryRoot: root, Background: t.Context()}
+	covers, err := media.NewCovers(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := library.NewManager(t.Context(), root, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &API{
+		Store: st, Scanner: library.NewScanner(root, st), Manager: manager, Transcoder: tr, Covers: covers,
+		LibraryRoot: root, Background: t.Context(),
+	}
 	srv := httptest.NewServer(api.Handler())
 	t.Cleanup(srv.Close)
 	return &env{t, srv.URL + "/api/v1", root}
@@ -100,7 +111,7 @@ func TestAccounts(t *testing.T) {
 	zoe, admin := e.login("zoe", "motdepasse"), e.login("admin", "motdepasse")
 	e.do("GET", "/tracks", zoe, "", 200)
 	e.do("GET", "/rien", zoe, "", 404)
-	for _, path := range []string{"/admin/users", "/admin/scan"} {
+	for _, path := range []string{"/admin/users", "/admin/scan", "/admin/status", "/admin/uploads", "/admin/trash"} {
 		e.do("GET", path, zoe, "", 403)
 		e.do("GET", path, admin, "", 200)
 	}
@@ -135,6 +146,67 @@ func TestCookie(t *testing.T) {
 	e.do("GET", "/me", "", "", 200, "Cookie", cookie)
 	e.do("POST", "/auth/logout", "", "", 403, "Cookie", cookie, "Sec-Fetch-Site", "cross-site")
 	e.do("POST", "/auth/logout", "", "", 204, "Cookie", cookie, "Sec-Fetch-Site", "same-origin")
+}
+
+func TestUploadToTrash(t *testing.T) {
+	e := newEnv(t)
+	admin, zoe := e.login("admin", "motdepasse"), e.login("zoe", "motdepasse")
+	src := filepath.Join(t.TempDir(), "a.flac")
+	testaudio.Make(t, src, 1, map[string]string{"title": "Un"})
+	audio, _ := os.ReadFile(src)
+	e.do("POST", "/admin/uploads?name=a.flac", zoe, string(audio), 403)
+	e.do("POST", "/admin/uploads?name=a.txt", admin, "x", 415)
+	e.do("POST", "/admin/uploads?name=a.mp3", admin, "x", 422)
+	_, data := e.do("POST", "/admin/uploads?name=a.flac", admin, string(audio), 201)
+	var pending library.Pending
+	json.Unmarshal(data, &pending)
+	e.do("POST", "/admin/uploads?name=b.flac", admin, string(audio), 409)
+
+	path := fmt.Sprintf("/admin/uploads/%d", pending.ID)
+	_, data = e.do("POST", path+"/import", admin, `{"tags":{"title":""}}`, 400)
+	if !strings.Contains(string(data), "Le titre ne peut pas être vide.") {
+		t.Errorf("message : %s", data)
+	}
+	_, data = e.do("POST", path+"/import", admin, `{"tags":{"title":"Deux","trackNo":3}}`, 200)
+	var tr store.Track
+	json.Unmarshal(data, &tr)
+	if tr.Title != "Deux" || tr.TrackNo != 3 {
+		t.Errorf("ajouté : %s", data)
+	}
+	e.do("POST", path+"/import", admin, `{}`, 404)
+
+	track, cover := fmt.Sprintf("/admin/tracks/%d", tr.ID), fmt.Sprintf("/albums/%d/cover", tr.AlbumID)
+	e.do("GET", cover, zoe, "", 404)
+	e.do("PATCH", track, zoe, `{"title":"x"}`, 403)
+	e.do("PATCH", track, admin, `{"title":"Trois"}`, 200)
+	e.do("PUT", track+"/cover", admin, "pas une image", 422)
+	png := filepath.Join(t.TempDir(), "a.png")
+	testaudio.Picture(t, png, "400x400")
+	image, _ := os.ReadFile(png)
+	_, data = e.do("PUT", track+"/cover", admin, string(image), 200)
+	json.Unmarshal(data, &tr)
+	e.do("GET", cover, "", "", 401)
+	e.do("GET", cover+"?size=5000", zoe, "", 400)
+	res, _ := e.do("GET", cover+"?size=300&v="+tr.Cover, zoe, "", 200)
+	if res.Header.Get("Content-Type") != "image/jpeg" || !strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
+		t.Errorf("pochette : %v", res.Header)
+	}
+	if res, _ := e.do("GET", cover+"?v=vieux", zoe, "", 200); strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
+		t.Error("une vieille adresse est gardée en cache")
+	}
+
+	e.do("DELETE", track, zoe, "", 403)
+	e.do("DELETE", track, admin, "", 204)
+	e.do("GET", fmt.Sprintf("/tracks/%d", tr.ID), zoe, "", 404)
+	var trash []library.Trashed
+	_, data = e.do("GET", "/admin/trash", admin, "", 200)
+	json.Unmarshal(data, &trash)
+	e.do("POST", "/admin/trash/"+trash[0].ID+"/restore", admin, "", 200)
+	e.do("DELETE", "/admin/trash", admin, "", 204)
+	_, data = e.do("GET", "/admin/status", admin, "", 200)
+	if !strings.Contains(string(data), `"tracks":1`) {
+		t.Errorf("état : %s", data)
+	}
 }
 
 func seconds(t *testing.T, audio []byte) float64 {
