@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,14 +45,13 @@ type FileError struct {
 type Scanner struct {
 	root  string
 	store *store.Store
-	probe func(context.Context, string) (media.Info, error)
 
 	mu     sync.Mutex
 	status Status
 }
 
 func NewScanner(root string, st *store.Store) *Scanner {
-	return &Scanner{root: root, store: st, probe: media.Probe, status: Status{Errors: []FileError{}}}
+	return &Scanner{root: root, store: st, status: Status{Errors: []FileError{}}}
 }
 
 func (s *Scanner) Status() Status {
@@ -111,6 +109,7 @@ func (s *Scanner) scan(ctx context.Context) error {
 	var changed []file
 	var back []string
 	seen := map[string]bool{}
+	covers := map[string]string{} // image de chaque dossier
 	incomplete := false
 	err = filepath.WalkDir(s.root, func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
@@ -130,7 +129,8 @@ func (s *Scanner) scan(ctx context.Context) error {
 			}
 			return nil // notamment les « ._titre.mp3 » créés par macOS
 		}
-		if !d.Type().IsRegular() || !media.Supported(path) {
+		isCover := coverRank(d.Name()) > 0
+		if !d.Type().IsRegular() || !isCover && !media.Supported(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(s.root, path)
@@ -141,6 +141,13 @@ func (s *Scanner) scan(ctx context.Context) error {
 		if err != nil {
 			incomplete = true
 			s.fail(path, err)
+			return nil
+		}
+		if isCover {
+			dir := filepath.Dir(rel)
+			if coverRank(d.Name()) > coverRank(store.FolderCoverPath(covers[dir])) {
+				covers[dir] = store.FolderCover(rel, info.ModTime().UnixNano())
+			}
 			return nil
 		}
 		seen[rel] = true
@@ -180,18 +187,31 @@ func (s *Scanner) scan(ctx context.Context) error {
 	if err := s.store.SetMissing(ctx, back, false); err != nil {
 		return err
 	}
-	if err := s.probeAll(ctx, changed); err != nil {
+	if !incomplete {
+		// Images ajoutées, remplacées ou retirées sans que la musique ait changé.
+		stale := map[string]string{}
+		for path := range seen {
+			k, ok := known[path]
+			if cover := covers[filepath.Dir(path)]; ok && k.CoverSource != store.CoverEmbedded && k.CoverSource != cover {
+				stale[path] = cover
+			}
+		}
+		if err := s.store.SetCovers(ctx, stale); err != nil {
+			return err
+		}
+	}
+	if err := s.probeAll(ctx, changed, covers); err != nil {
 		return err
 	}
 	return s.store.Prune(ctx)
 }
 
 // probeAll analyse les fichiers en parallèle et les enregistre un par un.
-func (s *Scanner) probeAll(ctx context.Context, files []file) error {
+func (s *Scanner) probeAll(ctx context.Context, files []file, covers map[string]string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	todo := make(chan file)
-	results := make(chan store.ScannedTrack)
+	results := make(chan store.Track)
 	go func() {
 		defer close(todo)
 		for _, f := range files {
@@ -206,7 +226,7 @@ func (s *Scanner) probeAll(ctx context.Context, files []file) error {
 	for range workers {
 		wg.Go(func() {
 			for f := range todo {
-				info, err := s.probe(ctx, filepath.Join(s.root, f.path))
+				t, _, err := inspect(ctx, s.root, f.path, covers[filepath.Dir(f.path)])
 				if err != nil {
 					if ctx.Err() == nil {
 						s.fail(f.path, err)
@@ -214,7 +234,7 @@ func (s *Scanner) probeAll(ctx context.Context, files []file) error {
 					continue
 				}
 				select {
-				case results <- describe(f, info):
+				case results <- t:
 				case <-ctx.Done():
 				}
 			}
@@ -226,7 +246,7 @@ func (s *Scanner) probeAll(ctx context.Context, files []file) error {
 		if failure != nil {
 			continue // vide le canal pour laisser les analyses s'arrêter
 		}
-		if failure = s.store.SaveTrack(ctx, t); failure != nil {
+		if _, failure = s.store.SaveTrack(ctx, t); failure != nil {
 			cancel()
 			continue
 		}
@@ -246,50 +266,4 @@ func (s *Scanner) fail(path string, err error) {
 			st.Errors = append(st.Errors, FileError{path, err.Error()})
 		}
 	})
-}
-
-// describe complète les tags manquants avec des valeurs lisibles.
-func describe(f file, info media.Info) store.ScannedTrack {
-	tag := func(fallback string, names ...string) string {
-		for _, n := range names {
-			if v := info.Tags[n]; v != "" {
-				return v
-			}
-		}
-		return fallback
-	}
-	name := filepath.Base(f.path)
-	artist := tag("Artiste inconnu", "artist")
-	albumFallback := artist
-	if tag("", "compilation", "tcmp") == "1" {
-		albumFallback = "Artistes divers"
-	}
-	return store.ScannedTrack{
-		Track: store.Track{
-			Path: f.path, Size: f.size, MtimeNs: f.mtime,
-			Title:      tag(strings.TrimSuffix(name, filepath.Ext(name)), "title"),
-			Artist:     artist,
-			Album:      tag("Album inconnu", "album"),
-			TrackNo:    leadingInt(tag("", "track", "tracknumber")),
-			DiscNo:     leadingInt(tag("", "disc", "discnumber")),
-			Genre:      tag("", "genre"),
-			Codec:      info.Codec,
-			Bitrate:    info.Bitrate,
-			SampleRate: info.SampleRate,
-			Channels:   info.Channels,
-			DurationMs: info.Duration.Milliseconds(),
-		},
-		AlbumArtist: tag(albumFallback, "album_artist", "albumartist", "album artist"),
-		Year:        leadingInt(tag("", "date", "year", "originaldate")),
-	}
-}
-
-// leadingInt lit le nombre au début de « 3/12 » ou « 1998-05-20 ».
-func leadingInt(s string) int {
-	end := 0
-	for end < len(s) && end < 9 && s[end] >= '0' && s[end] <= '9' {
-		end++
-	}
-	n, _ := strconv.Atoi(s[:end])
-	return n
 }

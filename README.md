@@ -6,7 +6,7 @@ Android où l'on choisit le débit.
 | Partie | État |
 |---|---|
 | [Serveur](server/README.md) (Go) | Première version |
-| Interface web | À venir |
+| [Interface web](web/README.md) (Svelte) | Première version : écoute, ajout de musique, tags, comptes |
 | Application Android | À venir |
 
 Le fonctionnement prévu est décrit dans le [document de conception](docs/CONCEPTION.md).

@@ -1,0 +1,1 @@
+Ce dossier reçoit l'interface web compilée (npm run build dans web/).

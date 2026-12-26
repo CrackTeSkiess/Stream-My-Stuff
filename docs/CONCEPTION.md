@@ -1,6 +1,7 @@
 # Stream My Stuff : document de conception
 
-Statut : étape 1 (serveur) développée, reste à mesurer sur le Pi. Les points encore ouverts sont en section 9.
+Statut : étape 1 (serveur) développée, reste à mesurer sur le Pi. Étape 2 (web)
+développée. Les points encore ouverts sont en section 9.
 
 ## 1. Besoin
 
@@ -87,7 +88,7 @@ Garde-fous :
 - Deux demandes identiques partagent la même conversion.
 - Le cache a une taille maximale (20 Go par défaut) et supprime les fichiers utilisés le moins récemment.
 - La clé de cache contient le chemin, la taille, la date du fichier et le débit : un fichier modifié est
-  reconverti. L'empreinte audio arrivera avec la détection des doublons, car elle oblige à relire chaque fichier.
+  reconverti. L'empreinte audio n'est pas utilisée ici, car elle oblige à relire chaque fichier.
 - Une conversion que personne n'écoute est interrompue si un auditeur attend une place.
 
 À titre indicatif, 5 000 morceaux en 128 kb/s occupent environ 20 Go.
@@ -97,15 +98,24 @@ Garde-fous :
 Deux entrées : glisser-déposer dans l'interface web, ou analyse d'un dossier copié sur le disque pour
 l'import initial.
 
-1. Le fichier arrive dans `incoming/`, hors de la bibliothèque.
+1. Le fichier arrive dans `.stream-my-stuff/incoming/`, dans le dossier de musique mais ignoré par l'analyse.
+   Rester sur le même disque permet de le ranger sans le recopier.
 2. ffprobe vérifie que c'est bien de l'audio et lit les tags, la durée, le débit et la pochette.
 3. Le serveur cherche les doublons : exact par empreinte audio, probable par artiste, titre et durée. En cas
-   de doublon probable, l'administrateur choisit la version à garder.
+   de doublon probable, l'administrateur choisit la version à garder. L'empreinte des morceaux déjà présents
+   n'est calculée que s'ils ont le même format et la même durée que le fichier reçu.
 4. L'administrateur corrige les tags si besoin.
-5. Le fichier est rangé dans `library/Artiste/Album/01 - Titre.ext`.
+5. Le fichier est rangé dans `Artiste de l'album/Album/01 - Titre.ext`, ou `1-01 - Titre.ext` avec un numéro de
+   disque.
 
-Les tags corrigés sont écrits dans une copie, qui remplace l'original seulement après vérification. Une
-suppression passe par une corbeille.
+Les tags corrigés sont écrits dans une copie, qui remplace l'original seulement après vérification : même son,
+et tags demandés bien présents. Les autres tags sont conservés. Corriger un morceau ne déplace pas son fichier.
+
+Une suppression, ou un remplacement par une meilleure version, passe par une corbeille. Elle ne se vide que sur
+demande. Le serveur refuse les envois s'il reste moins de 500 Mo sur le disque.
+
+La pochette d'un album est celle de ses fichiers, sinon une image `cover`, `folder`, `front` ou `album` placée
+dans leur dossier.
 
 ## 6. Utilisateurs et sécurité
 

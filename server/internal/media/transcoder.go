@@ -362,6 +362,20 @@ func (g growing) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// Size donne la place occupée par le cache.
+func (t *Transcoder) Size() (total int64) {
+	entries, _ := os.ReadDir(t.cfg.Dir)
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil {
+			total += info.Size()
+		}
+	}
+	return total
+}
+
+// MaxSize donne la place que le cache peut occuper.
+func (t *Transcoder) MaxSize() int64 { return t.cfg.MaxBytes }
+
 // evict supprime les conversions les moins récemment utilisées, sauf keep.
 func (t *Transcoder) evict(keep string) {
 	t.evictMu.Lock()

@@ -25,6 +25,7 @@ import (
 	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/library"
 	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/media"
 	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/store"
+	"github.com/CrackTeSkiess/Stream-My-Stuff/server/internal/webui"
 )
 
 const usage = `Utilisation :
@@ -106,6 +107,15 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer transcoder.Close()
 
+	covers, err := media.NewCovers(filepath.Join(*data, "covers"))
+	if err != nil {
+		return err
+	}
+	manager, err := library.NewManager(ctx, libraryRoot, st)
+	if err != nil {
+		return err
+	}
+
 	scanner := library.NewScanner(libraryRoot, st)
 	scan, err := scanner.Begin()
 	if err != nil {
@@ -113,9 +123,15 @@ func serve(ctx context.Context, args []string) error {
 	}
 	go scan(ctx)
 
-	api := &httpapi.API{Store: st, Scanner: scanner, Transcoder: transcoder, LibraryRoot: libraryRoot, Background: ctx}
+	api := &httpapi.API{
+		Store: st, Scanner: scanner, Manager: manager, Transcoder: transcoder, Covers: covers,
+		LibraryRoot: libraryRoot, Background: ctx,
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/api/", api.Handler())
+	mux.Handle("/", webui.Handler())
 	srv := &http.Server{
-		Addr: *addr, Handler: api.Handler(),
+		Addr: *addr, Handler: mux,
 		// Ni WriteTimeout ni ReadTimeout : une écoute peut durer des heures, et
 		// tous deux finiraient par la couper.
 		ReadHeaderTimeout: 10 * time.Second,

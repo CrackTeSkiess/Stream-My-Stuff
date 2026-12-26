@@ -26,3 +26,12 @@ func Make(t testing.TB, path string, seconds int, tags map[string]string, args .
 		t.Fatalf("ffmpeg : %v\n%s", err, out)
 	}
 }
+
+// Picture crée une image de la taille donnée, par exemple « 640x480 ».
+func Picture(t testing.TB, path, size string) {
+	t.Helper()
+	out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s="+size, "-frames:v", "1", path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ffmpeg : %v\n%s", err, out)
+	}
+}
